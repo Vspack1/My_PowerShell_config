@@ -1,46 +1,67 @@
-#Aliases
-Set-Alias tt tree
-Set-Alias ll ls
-Set-Alias g git
-Set-Alias vim nvim
+# My_PowerShell_config profile
+# This file is installed into the PowerShell profile directory.
+# The installer copies myprofile.omp.json beside this file, so $PSScriptRoot is portable.
 
-
-#Prompt
-#oh-my-posh init pwsh | Invoke-Expression
-oh-my-posh init pwsh --config 'C:/Users/DELL/Documents/PowerShell/myprofile.omp.json' | Invoke-Expression
-
-#Functions
-function whereis ($command) {
-	Get-Command -Name $command -ErrorAction SilentlyContinue |
-	Select-Object -ExpandProperty Path -ErrorAction SilentlyContinue
+# Aliases (only define commands that make sense for this environment).
+Set-Alias -Name tt -Value tree -ErrorAction SilentlyContinue
+Set-Alias -Name ll -Value Get-ChildItem -ErrorAction SilentlyContinue
+Set-Alias -Name g -Value git -ErrorAction SilentlyContinue
+if (Get-Command nvim -ErrorAction SilentlyContinue) {
+    Set-Alias -Name vim -Value nvim -ErrorAction SilentlyContinue
 }
 
-#Terminal Icons
-Import-Module Terminal-Icons
+# Oh My Posh prompt. Keep startup usable if Oh My Posh or the theme is missing.
+$omp = Get-Command oh-my-posh -ErrorAction SilentlyContinue
+$ompTheme = Join-Path $PSScriptRoot 'myprofile.omp.json'
+if ($omp -and (Test-Path -LiteralPath $ompTheme)) {
+    oh-my-posh init pwsh --config $ompTheme | Invoke-Expression
+}
 
-#PSReadLine
-Import-Module PSReadLine
-Set-PSReadLineKeyHandler -Key Tab -Function Complete
-Set-PSReadLineOption -PredictionViewStyle ListView
+function whereis {
+    param([Parameter(Mandatory, Position=0)][string]$CommandName)
+    Get-Command -Name $CommandName -ErrorAction SilentlyContinue |
+        Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue
+}
 
-# Run Fastfetch at startup
-#Normal: "C:/Fastfetch/fastfetch.exe"
+# Optional terminal icons module.
+if (Get-Module -ListAvailable -Name Terminal-Icons) {
+    Import-Module Terminal-Icons -ErrorAction SilentlyContinue
+}
+
+# PSReadLine is included with modern PowerShell, but guard optional settings.
+if (Get-Module -ListAvailable -Name PSReadLine) {
+    Import-Module PSReadLine -ErrorAction SilentlyContinue
+    if (Get-Command Set-PSReadLineKeyHandler -ErrorAction SilentlyContinue) {
+        Set-PSReadLineKeyHandler -Key Tab -Function Complete -ErrorAction SilentlyContinue
+    }
+    if (Get-Command Set-PSReadLineOption -ErrorAction SilentlyContinue) {
+        Set-PSReadLineOption -PredictionViewStyle ListView -ErrorAction SilentlyContinue
+    }
+}
+
+# Run Fastfetch only if installed.
 if (Get-Command fastfetch -ErrorAction SilentlyContinue) {
     fastfetch
 }
 
-#Get tools list command
 function tools {
-    Get-Command -CommandType Application |
-    Where-Object { $_.Source -match 'scoop|choco|winget|shims|Program Files' } |
-    Sort-Object Name |
-    Format-Table Name, Source -AutoSize
+    $patterns = 'fastfetch','fd','fdfind','rg','fzf','git','yazi','zoxide','jq','nvim','oh-my-posh'
+    foreach ($name in $patterns) {
+        $cmd = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cmd) {
+            [pscustomobject]@{ Name = $name; Path = $cmd.Source }
+        }
+    }
 }
 
 function reload {
-	. $PROFILE
+    . $PROFILE
 }
 
 function config {
-	nvim $PROFILE
+    if (Get-Command nvim -ErrorAction SilentlyContinue) {
+        nvim $PROFILE
+    } else {
+        notepad $PROFILE
+    }
 }
